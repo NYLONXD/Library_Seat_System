@@ -25,6 +25,7 @@ function placeAfter(outcome: TapResponse['outcome']): Place | null {
     case 'nothing_to_end':
       return 'outside';
     case 'ignored':
+    case 'outdated':
     case 'rejected':
       return null;
   }

@@ -10,7 +10,7 @@ const isTimeZone = (name: string) => {
   }
 };
 
-const envSchema = z.object({
+const variables = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(90).default(20),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -23,6 +23,11 @@ const envSchema = z.object({
   DEMO_GATE_SECRET: z.string().min(1).default('local-development-only'),
   /** Runs the background job. Tests turn it off and run it by hand. */
   RUN_JOBS: z.stringbool().default(true),
+});
+
+const envSchema = variables.refine((env) => env.DEMO_MODE || !env.JWT_SECRET.includes('local-development-only'), {
+  path: ['JWT_SECRET'],
+  message: 'is the public example value, so anyone could sign in as an admin. Make your own with: openssl rand -hex 32',
 });
 
 export type Env = z.infer<typeof envSchema>;

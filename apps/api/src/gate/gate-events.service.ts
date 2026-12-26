@@ -11,6 +11,7 @@ export type GateEventClaim =
 export interface GateEventRef extends GateTap {
   gateId: string;
   type: GateEventType;
+  occurredAt: Date;
 }
 
 /** Makes gate events safe to repeat: each event_id is processed once and its answer is kept. */
@@ -62,6 +63,28 @@ export class GateEventsService {
       select: { id: true },
     });
     return earlier !== null;
+  }
+
+  /**
+   * True if a stored tap is sent after the student has already tapped again somewhere else.
+   *
+   * Each gate sends its own stored taps in order, but two gates can come back online at
+   * different times. Without this check, an exit from 10:45 that arrives at 11:10 would end
+   * the session of a student who came back at 11:00.
+   *
+   * Only stored taps are checked. A live tap always counts, even if the gate's clock is wrong.
+   */
+  async isOutdated(tx: Tx, event: GateEventRef, studentId: string): Promise<boolean> {
+    if (!event.offline) return false;
+    const later = await tx.gateEvent.findFirst({
+      where: {
+        studentId,
+        occurredAt: { gt: event.occurredAt },
+        outcome: { notIn: ['ignored', 'rejected', 'outdated'] },
+      },
+      select: { id: true },
+    });
+    return later !== null;
   }
 
   async complete(

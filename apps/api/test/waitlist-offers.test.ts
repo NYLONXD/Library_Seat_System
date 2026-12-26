@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { WaitlistService } from '../src/waitlist/waitlist.service.js';
 import { seatOf, TestLibrary } from './support/library.js';
 import { all } from './support/rush.js';
 
@@ -36,6 +37,16 @@ describe('waitlist offers', () => {
       session: { seat: { code: 'L1-A-001' }, startedAt: '2026-03-02T09:09:00.000Z' },
     });
     expect(await library.statusOf('L1-A-001')).toBe('occupied');
+  });
+
+  it('gives a student the seat that becomes free just as they join the empty queue', async () => {
+    await fullLibraryWith();
+    const answer = await library.atTheSameMoment({
+      lock: (tx) => library.service(WaitlistService).lock(tx),
+      start: () => library.tap(2), // has found no seat, and waits for its turn to join the queue
+      meanwhile: (tx) => tx.seat.update({ where: { code: 'L1-A-002' }, data: { status: 'available' } }),
+    });
+    expect(seatOf(answer)).toBe('L1-A-002');
   });
 
   it('lets the student claim from the app, once', async () => {

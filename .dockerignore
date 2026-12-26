@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/.env
+**/*.log
+apps/api/src/generated
+apps/gate-agent/data
+firmware
+.git

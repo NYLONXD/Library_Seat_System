@@ -9,6 +9,8 @@ export type SeatCounts = Record<SeatStatus, number>;
 
 export interface SeatsSummary {
   hours: DayHours;
+  /** Shown to students so that the screens match what an admin has set. */
+  breakMinutes: number;
   waiting: number;
   totals: SeatCounts;
   levels: { level: number; totals: SeatCounts; zones: ({ zone: string } & SeatCounts)[] }[];
@@ -52,7 +54,8 @@ export class SeatMapService {
       current.totals[status] += count;
       totals[status] += count;
     }
-    return { hours: this.hours.on(this.clock.now(), settings), waiting, totals, levels };
+    const hours = this.hours.on(this.clock.now(), settings);
+    return { hours, breakMinutes: settings.breakMinutes, waiting, totals, levels };
   }
 
   seatsOn(level: number) {

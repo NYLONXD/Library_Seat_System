@@ -1,7 +1,7 @@
 export type Role = 'student' | 'staff' | 'admin';
 
 export interface UniversityUser {
-  /** The student number for a student, or the staff id the university uses. */
+  /** The roll number of a student, or the employee ID of a member of staff. */
   username: string;
   name: string;
   role: Role;
@@ -15,6 +15,9 @@ export interface UniversityUser {
  * return the new class from `chooseDirectory` in auth.module.ts. Nothing else changes.
  */
 export abstract class UniversityDirectory {
+  /** True if the accounts are made up. The sign-in page then asks people not to type a real password. */
+  readonly isDemo: boolean = false;
+
   /** Returns the user if the password is right, or null. */
   abstract verify(username: string, password: string): Promise<UniversityUser | null>;
 }

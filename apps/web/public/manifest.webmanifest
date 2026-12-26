@@ -1,0 +1,16 @@
+{
+  "id": "/student",
+  "name": "Thapar library seats",
+  "short_name": "My seat",
+  "description": "Find out where your seat in the Thapar library is and how long it is yours.",
+  "start_url": "/student",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#640000",
+  "theme_color": "#640000",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import type { INestApplication } from '@nestjs/common';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { inject } from 'vitest';
@@ -10,6 +11,7 @@ import { demoCardUid, demoStudentNo } from '../../prisma/seed/students.js';
 import { AppModule } from '../../src/app.module.js';
 import { Clock } from '../../src/common/clock.js';
 import { ENV, type Env } from '../../src/config/env.js';
+import type { Tx } from '../../src/database/prisma.service.js';
 import type { TapResponse } from '../../src/gate/tap-result.js';
 import { PrismaClient, type SeatStatus } from '../../src/generated/prisma/client.js';
 import { Housekeeper } from '../../src/jobs/housekeeper.service.js';
@@ -43,6 +45,8 @@ export interface TapOptions {
   card?: string;
   eventId?: string;
   occurredAt?: Date;
+  /** Sent afterwards, because the gate had no connection. */
+  offline?: boolean;
   api?: number;
 }
 
@@ -116,9 +120,44 @@ export class TestLibrary {
     await this.prisma.student.updateMany({ data: { preferredLevel: null, preferredZone: null } });
   }
 
+  /** A service of the first API process. */
+  service<T>(type: Type<T>): T {
+    return this.apps[0]!.get(type);
+  }
+
   /** Runs the background job once, as if its 30 seconds had passed. */
   async runJob(): Promise<void> {
-    await this.apps[0]!.get(Housekeeper).runOnce();
+    await this.service(Housekeeper).runOnce();
+  }
+
+  /**
+   * Plays two things that happen at the same moment, always in the same order: `lock` is
+   * taken, `start` runs until it is stuck behind that lock, `meanwhile` changes something,
+   * and only then can `start` go on.
+   */
+  async atTheSameMoment<T>(steps: {
+    lock: (tx: Tx) => Promise<unknown>;
+    start: () => Promise<T>;
+    meanwhile: (tx: Tx) => Promise<unknown>;
+  }): Promise<T> {
+    const { started } = await this.prisma.$transaction(async (tx) => {
+      await steps.lock(tx);
+      const started = steps.start();
+      await this.untilBlocked();
+      await steps.meanwhile(tx);
+      return { started };
+    });
+    return started;
+  }
+
+  private async untilBlocked(): Promise<void> {
+    for (;;) {
+      const [{ blocked }] = await this.prisma.$queryRaw<[{ blocked: number }]>`
+        SELECT count(*)::int AS blocked FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      if (blocked > 0) return;
+      await sleep(10);
+    }
   }
 
   request(method: string, path: string, options: { token?: string; body?: unknown } = {}): Promise<Response> {
@@ -166,6 +205,7 @@ export class TestLibrary {
       eventId: options.eventId ?? randomUUID(),
       cardUid: options.card ?? demoCardUid(n),
       occurredAt: (options.occurredAt ?? this.clock.now()).toISOString(),
+      offline: options.offline,
     };
     const gate = options.gate ?? (type === 'entry' ? 'ENTRY-1' : 'EXIT-1');
     const response = await this.post(body, this.gateHeaders(gate), options.api, type);

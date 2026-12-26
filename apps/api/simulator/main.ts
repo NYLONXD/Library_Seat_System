@@ -53,7 +53,7 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: env.
 const api = new ApiClient(values.api ?? process.env.API_URL ?? `http://127.0.0.1:${env.PORT}`, env.DEMO_GATE_SECRET);
 
 async function requireOpenLibrary(): Promise<void> {
-  const { hours } = await api.summary().catch(() => {
+  const { hours } = await api.ready().catch(() => {
     throw new Error('The API is not answering. Start it with: npm run dev');
   });
   if (!hours.isOpen) throw new Error('The library is closed now, so every entry would be refused. Run: npm run sim -- open');

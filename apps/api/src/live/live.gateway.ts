@@ -8,14 +8,16 @@ import { ChangeListener, type LibraryChange } from './change-listener.js';
 const BATCH_MS = 200;
 
 /**
- * Tells browsers what changed. Seat statuses are sent to everyone, because they are public.
- * Everything else is only a hint to load the data again, through endpoints that check roles.
+ * Tells browsers what changed. Seat statuses are public. Everything else is only a hint to
+ * load the data again, through endpoints that check roles.
  *
- * - `seats`    [id, status][]  to everyone
- * - `queue`    (no data)       to everyone: the waitlist or the calls changed
- * - `me`       (no data)       to one student: their session or place changed
+ * - `seats`    [id, status][]  to screens: displays, kiosks and the staff panel
+ * - `queue`    (no data)       to screens: the waitlist or the calls changed
  * - `sessions` (no data)       to staff
+ * - `me`       (no data)       to one student: their session or place changed
  * - `refresh`  (no data)       to everyone: updates may have been missed, load everything again
+ *
+ * Thousands of students can have the app open, so their phones get only what is about them.
  */
 @WebSocketGateway()
 export class LiveGateway implements OnGatewayConnection, OnApplicationBootstrap, OnModuleDestroy {
@@ -43,10 +45,11 @@ export class LiveGateway implements OnGatewayConnection, OnApplicationBootstrap,
     clearTimeout(this.timer);
   }
 
-  /** Connecting without a token is allowed, and gets only the public events. */
+  /** Displays and kiosks connect without a token and get only the public events. */
   async handleConnection(socket: Socket): Promise<void> {
     const user = await this.tokens.read(socket.handshake.auth.token as string | undefined);
-    if (user) await socket.join(user.role === 'student' ? `student:${user.id}` : 'staff');
+    if (user?.role === 'student') await socket.join(`student:${user.id}`);
+    else await socket.join(user ? ['screens', 'staff'] : ['screens']);
     socket.emit('ready');
   }
 
@@ -64,8 +67,8 @@ export class LiveGateway implements OnGatewayConnection, OnApplicationBootstrap,
 
   private flush(): void {
     this.timer = undefined;
-    if (this.seats.size > 0) this.server.emit('seats', [...this.seats]);
-    if (this.queueChanged) this.server.emit('queue');
+    if (this.seats.size > 0) this.server.to('screens').emit('seats', [...this.seats]);
+    if (this.queueChanged) this.server.to('screens').emit('queue');
     if (this.sessionsChanged) this.server.to('staff').emit('sessions');
     for (const id of this.students) this.server.to(`student:${id}`).emit('me');
     this.seats.clear();

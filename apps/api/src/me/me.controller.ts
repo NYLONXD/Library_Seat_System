@@ -6,7 +6,7 @@ import { validate } from '../common/validate.js';
 import { MeService } from './me.service.js';
 
 const preferencesSchema = z.object({
-  preferredLevel: z.number().int().min(1).max(100).nullable(),
+  preferredLevel: z.number().int().min(0).max(100).nullable(),
   preferredZone: z.string().regex(/^[A-Z]$/).nullable(),
 });
 

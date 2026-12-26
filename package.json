@@ -5,19 +5,25 @@
     "apps/*"
   ],
   "engines": {
-    "node": "^20.19 || ^22.12 || >=24.0"
+    "node": "^22.22 || >=24"
   },
   "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "concurrently --kill-others --names api,web --prefix-colors blue,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm run dev -w @library/api",
+    "dev:web": "npm run dev -w @library/web",
+    "dev:agent": "npm run dev -w @library/gate-agent",
+    "sim": "npm run sim -w @library/api --",
+    "gate:add": "npm run gate:add -w @library/api --",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down",
     "db:migrate": "npm run db:migrate -w @library/api",
-    "db:seed": "npm run db:seed -w @library/api",
-    "dev": "npm run dev -w @library/api",
-    "build": "npm run build --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
-    "sim": "npm run sim -w @library/api --",
-    "gate:add": "npm run gate:add -w @library/api --",
-    "dev:web": "npm run dev -w @library/web"
+    "db:seed": "npm run db:seed -w @library/api"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
   }
 }

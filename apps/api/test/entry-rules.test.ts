@@ -132,6 +132,12 @@ describe('entry rules', () => {
       expect((await library.tap(1, { card: uid })).outcome).toBe('allocated');
     });
 
+    it('uses the time of arrival when a gate does not know the time', async () => {
+      const body = { eventId: randomUUID(), cardUid: demoCardUid(1) };
+      expect((await library.post(body, library.gateHeaders())).status).toBe(200);
+      expect((await library.prisma.gateEvent.findFirstOrThrow()).occurredAt).toEqual(library.clock.now());
+    });
+
     it('answers 401 without a valid key for that gate', async () => {
       const body = { eventId: randomUUID(), cardUid: demoCardUid(1), occurredAt: library.clock.now() };
       const wrongGate = { ...library.gateHeaders('ENTRY-1'), 'x-gate-id': 'ENTRY-2' };
@@ -149,6 +155,7 @@ describe('entry rules', () => {
       ['a missing event_id', { eventId: undefined }],
       ['an event_id that is not a UUID', { eventId: 'abc' }],
       ['a card UID that is not hex', { cardUid: 'not-a-card' }],
+      ['an offline flag that is not true or false', { offline: 'yes' }],
       ['a time without a zone', { occurredAt: '2026-03-02T09:00:00' }],
     ])('answers 400 for %s', async (_name, change) => {
       const body = { eventId: randomUUID(), cardUid: demoCardUid(1), occurredAt: library.clock.now(), ...change };

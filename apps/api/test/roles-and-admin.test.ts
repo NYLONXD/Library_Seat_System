@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { UnconnectedDirectory } from '../src/auth/unconnected-directory.js';
 import { settingsSchema } from '../src/settings/settings.schema.js';
 import { seatOf, TestLibrary } from './support/library.js';
 
@@ -21,6 +22,11 @@ describe('roles, students and admin', () => {
   const seatId = async (code: string) => (await library.prisma.seat.findUniqueOrThrow({ where: { code } })).id;
 
   describe('sign in', () => {
+    it('says that the accounts are made up, so that nobody types a real password', async () => {
+      expect(await library.get('/auth/accounts')).toEqual({ isDemo: true });
+      expect(new UnconnectedDirectory().isDemo).toBe(false);
+    });
+
     it('refuses a wrong password and a student the library does not know', async () => {
       const login = (username: string, password: string) =>
         status('POST', '/auth/login', undefined, { username, password });
@@ -69,6 +75,9 @@ describe('roles, students and admin', () => {
     it('adds an hour while nobody is waiting, up to closing time', async () => {
       await library.tap(1);
       const extend = async () => (await library.request('POST', '/me/extend', { token: tokens.student })).json();
+      expect(await library.get('/me/session', tokens.student)).toMatchObject({
+        extension: { until: '2026-03-02T14:00:00.000Z' },
+      });
       expect(await extend()).toMatchObject({ expectedEndAt: '2026-03-02T14:00:00.000Z' });
       expect(await extend()).toMatchObject({ expectedEndAt: '2026-03-02T14:30:00.000Z' }); // 8 PM
       expect(await extend()).toMatchObject({ statusCode: 409, message: 'Your session already lasts until closing time' });
@@ -76,7 +85,9 @@ describe('roles, students and admin', () => {
 
     it('is refused while anyone is waiting or has an offer', async () => {
       for (const n of [1, 2, 3]) await library.tap(n);
-      expect(await library.get('/me/session', tokens.student)).toMatchObject({ extensionRefusal: 'waitlist_not_empty' });
+      expect(await library.get('/me/session', tokens.student)).toMatchObject({
+        extension: { refusal: 'waitlist_not_empty' },
+      });
       expect(await status('POST', '/me/extend', tokens.student)).toBe(409);
       await library.tap(2, { type: 'exit' }); // now offered to student 3
       expect(await status('POST', '/me/extend', tokens.student)).toBe(409);
@@ -97,6 +108,18 @@ describe('roles, students and admin', () => {
     expect(await save(2, 'A')).toBe(200);
     expect(await library.get('/me/preferences', tokens.student)).toEqual({ preferredLevel: 2, preferredZone: 'A' });
     expect(seatOf(await library.tap(1))).toBe('L2-A-001');
+  });
+
+  it('treats a ground floor, level 0, like any other level', async () => {
+    const tower = await TestLibrary.open({ layout: { levels: [0, 1], zones: ['A'], seatsPerZone: 2 }, students: 2 });
+    try {
+      expect(seatOf(await tower.tap(2))).toBe('L0-A-001'); // so level 1 is the emptiest now
+      const body = { preferredLevel: 0, preferredZone: null };
+      expect((await tower.request('PUT', '/me/preferences', { token: await tower.signIn(1), body })).status).toBe(200);
+      expect(seatOf(await tower.tap(1))).toBe('L0-A-002');
+    } finally {
+      await tower.close();
+    }
   });
 
   describe('blocking seats', () => {

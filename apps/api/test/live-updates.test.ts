@@ -37,10 +37,10 @@ describe('live updates', () => {
     const response = await library.tap(1, { api: 0 });
     if (response.outcome !== 'allocated') throw new Error(response.outcome);
 
-    await expect.poll(() => names(owner)).toEqual(['me', 'seats']);
+    await expect.poll(() => names(owner)).toEqual(['me']);
     await expect.poll(() => names(staff)).toEqual(['seats', 'sessions']);
     await expect.poll(() => names(display)).toEqual(['seats']);
-    expect(names(other)).toEqual(['seats']);
+    expect(names(other)).toEqual([]);
     expect(display).toEqual([['seats', [[response.session.seat.id, 'occupied']]]]);
   });
 

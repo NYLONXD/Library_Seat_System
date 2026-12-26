@@ -10,7 +10,7 @@ export type TapDecision =
       session: OpenSession;
     }
   | { outcome: 'waitlisted' | 'already_waiting'; waitlist: { position: number } & Eta }
-  | { outcome: 'exited' | 'left_waitlist' | 'nothing_to_end' | 'ignored' }
+  | { outcome: 'exited' | 'left_waitlist' | 'nothing_to_end' | 'ignored' | 'outdated' }
   | { outcome: 'rejected'; reason: RejectReason };
 
 export type TapOutcome = TapDecision['outcome'];
@@ -31,8 +31,9 @@ const OPENS_GATE: Record<TapOutcome, boolean> = {
   exited: true,
   left_waitlist: true,
   nothing_to_end: true,
-  // A second read of a tap that was already answered, so it must not open the gate again.
+  // The gate has already opened for these, so it must not open again.
   ignored: false,
+  outdated: false,
   rejected: false,
 };
 

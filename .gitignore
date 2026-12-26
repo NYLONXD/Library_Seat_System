@@ -4,3 +4,6 @@ coverage/
 *.tsbuildinfo
 .env
 apps/api/src/generated/
+apps/gate-agent/data/
+firmware/gate-reader/.pio/
+firmware/gate-reader/include/config.h

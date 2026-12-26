@@ -1,7 +1,9 @@
 import { UniversityDirectory, type UniversityUser } from './university-directory.js';
 
-/** Made-up accounts for trying the system out: `staff`, `admin` and every demo student number. */
+/** Made-up accounts for trying the system out: `staff`, `admin` and every demo roll number. */
 export class DemoDirectory extends UniversityDirectory {
+  override readonly isDemo = true;
+
   constructor(private readonly password: string) {
     super();
   }

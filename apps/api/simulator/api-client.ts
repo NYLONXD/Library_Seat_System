@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { demoGateKey } from '../prisma/seed/gates.js';
 import { demoCardUid } from '../prisma/seed/students.js';
 import type { TapResponse } from '../src/gate/tap-result.js';
@@ -20,7 +21,13 @@ export class ApiClient {
   async tap(student: number, type: TapType, gate: string): Promise<TapResponse> {
     const body = { eventId: randomUUID(), cardUid: demoCardUid(student), occurredAt: new Date().toISOString() };
     const headers = { 'x-gate-id': gate, 'x-gate-key': demoGateKey(this.gateSecret, gate) };
-    return this.send('POST', `/gate/${type}`, body, headers);
+    // Safe to repeat, because the API processes each event only once.
+    return this.whileUnreachable(() => this.send('POST', `/gate/${type}`, body, headers));
+  }
+
+  /** Waits for the API if it is still starting. */
+  async ready(): Promise<SeatsSummary> {
+    return this.whileUnreachable(() => this.summary());
   }
 
   summary(): Promise<SeatsSummary> {
@@ -29,6 +36,19 @@ export class ApiClient {
 
   close(): void {
     this.agent.destroy();
+  }
+
+  /** Tries again for about 15 seconds if there is no connection. Any answer ends the wait. */
+  private async whileUnreachable<T>(request: () => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await request();
+      } catch (error) {
+        const isConnectionError = typeof (error as NodeJS.ErrnoException).code === 'string';
+        if (!isConnectionError || attempt === 15) throw error;
+        await sleep(1_000);
+      }
+    }
   }
 
   private send<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {

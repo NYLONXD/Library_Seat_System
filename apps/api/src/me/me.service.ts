@@ -3,15 +3,20 @@ import type { Actor } from '../audit/audit.service.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { OffersService } from '../offers/offers.service.js';
 import type { SeatPreferences } from '../seats/strategies/seat-strategy.js';
-import { type ExtensionRefusal, type OpenSession, SessionsService } from '../sessions/sessions.service.js';
+import {
+  type ExtensionOffer,
+  type ExtensionRefusal,
+  type OpenSession,
+  SessionsService,
+} from '../sessions/sessions.service.js';
 import { StudentsService } from '../students/students.service.js';
 import { type Eta, EtaService } from '../waitlist/eta.service.js';
 import { type SeatOffer, WaitlistService } from '../waitlist/waitlist.service.js';
 
 export interface MySession {
   session: OpenSession | null;
-  /** Why Extend would be refused now, or null if it is allowed or there is no session. */
-  extensionRefusal: ExtensionRefusal | null;
+  /** What pressing Extend would do now. Null if there is no session. */
+  extension: ExtensionOffer | null;
 }
 
 export type MyWaitlist =
@@ -39,7 +44,7 @@ export class MeService {
 
   async session(studentId: string): Promise<MySession> {
     const session = await this.sessions.findOpen(this.prisma, studentId);
-    return { session, extensionRefusal: session && (await this.sessions.extensionRefusal(this.prisma, session)) };
+    return { session, extension: session && (await this.sessions.extensionOffer(this.prisma, session)) };
   }
 
   async waitlistPlace(studentId: string): Promise<MyWaitlist> {
@@ -55,9 +60,9 @@ export class MeService {
       await this.students.lock(tx, studentId);
       const session = await this.sessions.findOpen(tx, studentId);
       if (!session) throw new ConflictException('You have no seat to extend');
-      const result = await this.sessions.extend(tx, session, this.actor(studentId));
-      if (typeof result === 'string') throw new ConflictException(REFUSAL_MESSAGE[result]);
-      return result;
+      const offer = await this.sessions.extend(tx, session, this.actor(studentId));
+      if ('refusal' in offer) throw new ConflictException(REFUSAL_MESSAGE[offer.refusal]);
+      return { ...session, expectedEndAt: offer.until };
     });
   }
 

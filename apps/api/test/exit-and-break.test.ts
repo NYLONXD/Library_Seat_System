@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { demoCardUid } from '../prisma/seed/students.js';
+import { demoCardUid, demoStudentNo } from '../prisma/seed/students.js';
 import { seatOf, TestLibrary } from './support/library.js';
 
 describe('exit and break', () => {
@@ -45,6 +45,22 @@ describe('exit and break', () => {
   });
 
   describe('break', () => {
+    it('keeps the seat of a student who comes back just as the background job runs', async () => {
+      const code = seatOf(await library.tap(1));
+      await library.tap(1, { type: 'break' });
+      library.clock.advanceMinutes(20);
+      await library.atTheSameMoment({
+        lock: (tx) => tx.$executeRaw`SELECT 1 FROM students WHERE student_no = ${demoStudentNo(1)} FOR UPDATE`,
+        start: () => library.runJob(), // has found the late break, and waits for the student's row
+        meanwhile: async (tx) => {
+          await tx.session.updateMany({ data: { status: 'active', breakEndsAt: null } });
+          await tx.seat.update({ where: { code }, data: { status: 'occupied' } });
+        },
+      });
+      expect(await library.prisma.session.count({ where: { endedAt: null } })).toBe(1);
+      expect(await library.statusOf(code)).toBe('occupied');
+    });
+
     it('holds the seat for 20 minutes and gives the same seat back', async () => {
       const code = seatOf(await library.tap(1));
       expect(await library.tap(1, { type: 'break' })).toMatchObject({

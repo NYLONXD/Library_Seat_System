@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Injectable, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Injectable, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -24,6 +24,11 @@ export class AuthController {
     private readonly tokens: TokensService,
     private readonly prisma: PrismaService,
   ) {}
+
+  @Get('accounts')
+  accounts(): { isDemo: boolean } {
+    return { isDemo: this.directory.isDemo };
+  }
 
   @Post('login')
   @HttpCode(200)

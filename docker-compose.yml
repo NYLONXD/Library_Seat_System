@@ -1,10 +1,26 @@
-# Local PostgreSQL. The API and web containers are added in phase 6.
+# The whole system: docker compose up --build, then open http://localhost:8080
+# Only the database, for development: npm run db:up
+# Settings are in .env. See .env.example.
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-api-environment: &api-environment
+  DATABASE_URL: postgresql://library:${DB_PASSWORD:-library}@db:5432/library
+  JWT_SECRET: ${JWT_SECRET:-local-development-only-change-me-please}
+  LIBRARY_TIMEZONE: ${LIBRARY_TIMEZONE:-Asia/Kolkata}
+  DEMO_MODE: ${DEMO_MODE:-true}
+  DEMO_PASSWORD: ${DEMO_PASSWORD:-library}
+  DEMO_GATE_SECRET: ${DEMO_GATE_SECRET:-local-development-only}
+
 services:
   db:
     image: postgres:17
+    restart: unless-stopped
     environment:
       POSTGRES_USER: library
-      POSTGRES_PASSWORD: library
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-library}
       POSTGRES_DB: library
     ports:
       # Bound to this machine only, on 5433 so it cannot clash with another PostgreSQL.
@@ -16,6 +32,72 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+    logging: *logging
+
+  # Runs once at every start: updates the tables and adds what is missing, then stops.
+  setup:
+    build: { context: ., target: build }
+    image: library-seats-tools
+    working_dir: /app/apps/api
+    command: sh -c "npx prisma migrate deploy && npx tsx prisma/seed.ts"
+    environment:
+      <<: *api-environment
+      WEB_URL: http://localhost:${WEB_PORT:-8080}
+      PRISMA_HIDE_UPDATE_MESSAGE: "1"
+    depends_on:
+      db: { condition: service_healthy }
+    logging: *logging
+
+  api:
+    build: { context: ., target: api }
+    image: library-seats-api
+    restart: unless-stopped
+    init: true
+    environment: *api-environment
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    logging: *logging
+
+  web:
+    build: { context: ., target: web }
+    image: library-seats-web
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
+
+  # A gate agent to try out: docker compose --profile agent up -d
+  # In a real library it runs on the computer at each gate instead.
+  agent:
+    profiles: [agent]
+    build: { context: ., target: gate-agent }
+    image: library-seats-agent
+    restart: unless-stopped
+    init: true
+    environment:
+      GATE_ID: ${AGENT_GATE_ID:-ENTRY-1}
+      # The demo key of ENTRY-1.
+      GATE_KEY: ${AGENT_GATE_KEY:-13b5f95b8e4890896b5f9173cbf8bbdae3f3d9d961dfd6835d1d2cd2a2352d7b}
+      SERVER_URL: http://web
+    ports:
+      - "127.0.0.1:4100:4100"
+    volumes:
+      - agent-data:/data
+    logging: *logging
+
+  # The simulator: docker compose run --rm sim rush --free 100
+  sim:
+    profiles: [tools]
+    build: { context: ., target: build }
+    image: library-seats-tools
+    working_dir: /app/apps/api
+    entrypoint: ["npx", "tsx", "simulator/main.ts"]
+    environment:
+      <<: *api-environment
+      API_URL: http://api:3000
 
 volumes:
   db-data:
+  agent-data:

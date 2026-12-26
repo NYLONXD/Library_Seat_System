@@ -23,6 +23,9 @@ export interface OpenSession {
 
 export type ExtensionRefusal = 'on_break' | 'waitlist_not_empty' | 'closing_time';
 
+/** The new end time if the session is extended now, or why it cannot be. */
+export type ExtensionOffer = { until: Date } | { refusal: ExtensionRefusal };
+
 const openSessionFields = {
   id: true,
   studentId: true,
@@ -86,29 +89,31 @@ export class SessionsService {
     return { ...session, ...change };
   }
 
-  /** Why this session cannot be extended now, or null if it can. */
-  async extensionRefusal(tx: Tx, session: OpenSession): Promise<ExtensionRefusal | null> {
-    if (session.status === 'on_break') return 'on_break';
-    const now = this.clock.now();
-    const { closesAt } = this.hours.on(now, await this.settings.load(tx));
-    if (session.expectedEndAt >= closesAt || now >= closesAt) return 'closing_time';
-    return (await this.waitlist.isEmpty(tx)) ? null : 'waitlist_not_empty';
-  }
-
-  /** Adds time after the current end, or from now if the session has already overstayed. */
-  async extend(tx: Tx, session: OpenSession, actor: Actor): Promise<OpenSession | ExtensionRefusal> {
-    // With the lock, nobody can join the waitlist between the check and the extension.
-    await this.waitlist.lock(tx);
-    const refusal = await this.extensionRefusal(tx, session);
-    if (refusal) return refusal;
-
+  /** The extra time starts at the current end, or now if the session has already overstayed. */
+  async extensionOffer(tx: Tx, session: OpenSession): Promise<ExtensionOffer> {
+    if (session.status === 'on_break') return { refusal: 'on_break' };
     const settings = await this.settings.load(tx);
     const now = this.clock.now();
+    const { closesAt } = this.hours.on(now, settings);
+    if (session.expectedEndAt >= closesAt || now >= closesAt) return { refusal: 'closing_time' };
+    if (!(await this.waitlist.isEmpty(tx))) return { refusal: 'waitlist_not_empty' };
     const from = session.expectedEndAt > now ? session.expectedEndAt : now;
-    const expectedEndAt = this.endTime(from, settings.extensionMinutes, settings);
-    await tx.session.update({ where: { id: session.id }, data: { expectedEndAt, overstayFlaggedAt: null } });
-    await this.record(tx, 'session.extended', session, actor, { until: expectedEndAt.toISOString() });
-    return { ...session, expectedEndAt };
+    return { until: this.endTime(from, settings.extensionMinutes, settings) };
+  }
+
+  /** Extends the session if it is allowed, and returns what was decided. */
+  async extend(tx: Tx, session: OpenSession, actor: Actor): Promise<ExtensionOffer> {
+    // With the lock, nobody can join the waitlist between the check and the extension.
+    await this.waitlist.lock(tx);
+    const offer = await this.extensionOffer(tx, session);
+    if ('until' in offer) {
+      await tx.session.update({
+        where: { id: session.id },
+        data: { expectedEndAt: offer.until, overstayFlaggedAt: null },
+      });
+      await this.record(tx, 'session.extended', session, actor, { until: offer.until.toISOString() });
+    }
+    return offer;
   }
 
   /** Ends the session and passes the seat on. */

@@ -13,8 +13,13 @@ export const gateTapSchema = z.object({
     .max(64)
     .transform(normaliseCardUid)
     .pipe(z.string().regex(/^([0-9A-F]{2}){4,10}$/, 'Card UID must be 4 to 10 bytes of hex')),
-  /** When the card was tapped. Earlier than now if the gate was offline. */
-  occurredAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
+  /** When the card was tapped, by the gate's clock. Left out by a gate that does not know the time. */
+  occurredAt: z.iso
+    .datetime({ offset: true })
+    .transform((value) => new Date(value))
+    .optional(),
+  /** True if the gate had to open without an answer and is sending the tap afterwards. */
+  offline: z.boolean().default(false),
 });
 
 export type GateTap = z.infer<typeof gateTapSchema>;

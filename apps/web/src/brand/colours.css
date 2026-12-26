@@ -1,0 +1,26 @@
+/*
+ * Maroon is the university: the first thing on every screen, and everything you can press.
+ * That is why no level is red, and why red text or a red seat always means a problem.
+ */
+@theme static {
+  --color-*: initial;
+  --color-brand: #640000; /* the maroon of thapar.edu */
+  --color-ink: #231f20; /* the black of the logo: text and taken seats */
+  --color-ink-soft: #5d5758;
+  --color-paper: #ffffff; /* the label on a book */
+  --color-steel: #ececec; /* library shelving */
+  --color-steel-dark: #b5b0b0;
+  --color-hold: #f2b632; /* look here: time is running, or a card was refused */
+  --color-alert: #c8161d;
+
+  /*
+   * One for each level, with 0 for a ground floor. Teal, green and blue are those of the library's
+   * website, dark enough for white text. Levels 1 to 4 stay apart for people who cannot tell red
+   * from green.
+   */
+  --color-level-0: #7f5206;
+  --color-level-1: #00656b;
+  --color-level-2: #4a7023;
+  --color-level-3: #1f3f7a;
+  --color-level-4: #74489c;
+}
