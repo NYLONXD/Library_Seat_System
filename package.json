@@ -1,0 +1,23 @@
+{
+  "name": "library-seat-allocation",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": "^20.19 || ^22.12 || >=24.0"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d --wait db",
+    "db:down": "docker compose down",
+    "db:migrate": "npm run db:migrate -w @library/api",
+    "db:seed": "npm run db:seed -w @library/api",
+    "dev": "npm run dev -w @library/api",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "sim": "npm run sim -w @library/api --",
+    "gate:add": "npm run gate:add -w @library/api --",
+    "dev:web": "npm run dev -w @library/web"
+  }
+}

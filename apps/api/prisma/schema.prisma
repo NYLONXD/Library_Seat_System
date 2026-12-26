@@ -1,0 +1,221 @@
+// Prisma cannot express partial unique indexes or CHECK constraints, so those live in
+// migrations/*_init/migration.sql. They are the final guard for rule 1 (one active
+// session per student and per seat).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SeatStatus {
+  available
+  held // reserved for a student on break, or offered to a waiting student
+  occupied
+  blocked
+
+  @@map("seat_status")
+}
+
+enum CardStatus {
+  active
+  blocked
+
+  @@map("card_status")
+}
+
+enum SessionStatus {
+  active
+  on_break
+  ended
+
+  @@map("session_status")
+}
+
+enum SessionEndReason {
+  exit_tap
+  break_expired
+  staff_release
+  closing_time
+
+  @@map("session_end_reason")
+}
+
+enum WaitlistStatus {
+  waiting
+  offered
+  fulfilled
+  expired
+  cancelled
+
+  @@map("waitlist_status")
+}
+
+enum GateEventType {
+  entry
+  exit
+  break
+
+  @@map("gate_event_type")
+}
+
+enum ActorType {
+  student
+  staff
+  admin
+  gate
+  system
+
+  @@map("actor_type")
+}
+
+model Student {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  studentNo      String   @unique @map("student_no")
+  name           String
+  preferredLevel Int?     @map("preferred_level") @db.SmallInt
+  preferredZone  String?  @map("preferred_zone") @db.Char(1)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  cards      Card[]
+  sessions   Session[]
+  waitlist   WaitlistEntry[]
+  gateEvents GateEvent[]
+
+  @@map("students")
+}
+
+model Card {
+  id        Int        @id @default(autoincrement())
+  /// Upper-case hex without separators, for example 04A32B1C5D6E80.
+  uid       String     @unique
+  studentId String     @map("student_id") @db.Uuid
+  status    CardStatus @default(active)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id])
+
+  @@index([studentId])
+  @@map("cards")
+}
+
+model Seat {
+  id     Int        @id @default(autoincrement())
+  /// For example L2-C-047.
+  code   String     @unique
+  level  Int        @db.SmallInt
+  zone   String     @db.Char(1)
+  number Int        @db.SmallInt
+  status SeatStatus @default(available)
+
+  sessions Session[]
+  offers   WaitlistEntry[]
+
+  @@unique([level, zone, number])
+  @@map("seats")
+}
+
+model Session {
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  studentId         String            @map("student_id") @db.Uuid
+  seatId            Int               @map("seat_id")
+  status            SessionStatus     @default(active)
+  startedAt         DateTime          @map("started_at") @db.Timestamptz(3)
+  expectedEndAt     DateTime          @map("expected_end_at") @db.Timestamptz(3)
+  breakEndsAt       DateTime?         @map("break_ends_at") @db.Timestamptz(3)
+  overstayFlaggedAt DateTime?         @map("overstay_flagged_at") @db.Timestamptz(3)
+  endedAt           DateTime?         @map("ended_at") @db.Timestamptz(3)
+  endReason         SessionEndReason? @map("end_reason")
+
+  student Student @relation(fields: [studentId], references: [id])
+  seat    Seat    @relation(fields: [seatId], references: [id])
+
+  @@index([studentId, startedAt])
+  @@index([seatId, startedAt])
+  @@map("sessions")
+}
+
+model WaitlistEntry {
+  /// Also the queue order: joins are serialised, so a lower id always joined first.
+  id             Int            @id @default(autoincrement())
+  studentId      String         @map("student_id") @db.Uuid
+  status         WaitlistStatus @default(waiting)
+  joinedAt       DateTime       @map("joined_at") @db.Timestamptz(3)
+  offeredSeatId  Int?           @map("offered_seat_id")
+  offerExpiresAt DateTime?      @map("offer_expires_at") @db.Timestamptz(3)
+  closedAt       DateTime?      @map("closed_at") @db.Timestamptz(3)
+
+  student     Student @relation(fields: [studentId], references: [id])
+  offeredSeat Seat?   @relation(fields: [offeredSeatId], references: [id])
+
+  @@index([studentId])
+  @@index([status, id])
+  @@map("waitlist")
+}
+
+model GateEvent {
+  id         Int           @id @default(autoincrement())
+  /// Created by the gate, one per tap. A repeat of the same id is a replay.
+  eventId    String        @unique @map("event_id") @db.Uuid
+  gateId     String        @map("gate_id")
+  type       GateEventType
+  cardUid    String        @map("card_uid")
+  studentId  String?       @map("student_id") @db.Uuid
+  /// When the card was tapped, by the gate's clock.
+  occurredAt DateTime      @map("occurred_at") @db.Timestamptz(3)
+  /// When the server received it.
+  receivedAt DateTime      @map("received_at") @db.Timestamptz(3)
+  outcome    String?
+  /// The answer sent to the gate, returned again if the event is replayed.
+  response   Json?
+
+  gate    GateDevice @relation(fields: [gateId], references: [id])
+  student Student?   @relation(fields: [studentId], references: [id])
+
+  @@index([cardUid, gateId, type, occurredAt])
+  @@index([studentId])
+  @@map("gate_events")
+}
+
+model AuditLog {
+  id         Int       @id @default(autoincrement())
+  action     String
+  actorType  ActorType @map("actor_type")
+  actorId    String?   @map("actor_id")
+  entityType String    @map("entity_type")
+  entityId   String    @map("entity_id")
+  details    Json?
+  createdAt  DateTime  @map("created_at") @db.Timestamptz(3)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_log")
+}
+
+/// Not in the brief's table list: rule "per-device keys" needs somewhere to keep them.
+model GateDevice {
+  id        String   @id
+  name      String
+  keyHash   String   @map("key_hash")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  events GateEvent[]
+
+  @@map("gate_devices")
+}
+
+/// Not in the brief's table list: rule 11 needs somewhere to keep admin-edited durations.
+/// Only overrides are stored. Defaults live in src/settings/settings.schema.ts.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("settings")
+}
